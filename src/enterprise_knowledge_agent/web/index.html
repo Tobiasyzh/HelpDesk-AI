@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>企业知识库与智能工单平台</title>
+  <style>
+    :root { color-scheme: dark; --bg:#08111f; --panel:#101c2f; --line:#263650; --text:#e7edf7; --muted:#91a3bd; --accent:#65d5c4; --danger:#ff7b86; }
+    * { box-sizing:border-box; }
+    body { margin:0; font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif; background:radial-gradient(circle at top left,#18314c 0,#08111f 42%); color:var(--text); min-height:100vh; }
+    button,input,textarea { font:inherit; }
+    button { border:0; border-radius:9px; padding:9px 14px; background:var(--accent); color:#06211d; font-weight:700; cursor:pointer; }
+    button.secondary { background:#263650; color:var(--text); }
+    button.danger { background:var(--danger); color:#2b080c; }
+    input,textarea { width:100%; border:1px solid var(--line); border-radius:9px; padding:10px 12px; background:#0a1526; color:var(--text); }
+    textarea { min-height:96px; resize:vertical; }
+    .shell { width:min(1180px,calc(100% - 32px)); margin:0 auto; padding:28px 0 48px; }
+    header { display:flex; justify-content:space-between; align-items:center; margin-bottom:22px; }
+    h1 { margin:0; font-size:24px; } h2 { font-size:16px; margin:0 0 14px; } p { color:var(--muted); }
+    .badge { display:inline-flex; border:1px solid #357c73; color:var(--accent); border-radius:999px; padding:4px 9px; }
+    .grid { display:grid; grid-template-columns:1.65fr 1fr; gap:18px; }
+    .card { background:rgba(16,28,47,.92); border:1px solid var(--line); border-radius:14px; padding:18px; box-shadow:0 16px 50px rgba(0,0,0,.2); }
+    .auth { max-width:430px; margin:90px auto; }
+    .stack { display:grid; gap:10px; }
+    .row { display:flex; gap:9px; align-items:center; }
+    .messages { height:480px; overflow:auto; display:flex; flex-direction:column; gap:10px; margin-bottom:12px; padding-right:4px; }
+    .message { max-width:88%; border-radius:12px; padding:11px 13px; white-space:pre-wrap; }
+    .message.user { align-self:flex-end; background:#24485c; }
+    .message.assistant { background:#162640; border:1px solid #2b4162; }
+    .source { margin-top:7px; padding:8px 10px; border-left:2px solid var(--accent); color:var(--muted); font-size:12px; }
+    .trace { margin-top:8px; padding:8px 10px; border:1px dashed #3a5478; border-radius:8px; color:var(--muted); font-size:12px; }
+    .tabs { display:flex; gap:6px; margin-bottom:12px; }
+    .tabs button.active { outline:2px solid var(--accent); }
+    .list { display:grid; gap:8px; max-height:400px; overflow:auto; }
+    .item { border:1px solid var(--line); border-radius:10px; padding:10px; }
+    .item strong { display:block; } .item small { color:var(--muted); }
+    .hidden { display:none!important; }
+    .error { color:var(--danger); min-height:22px; }
+    .approval { border:1px solid #a77825; background:#33270f; padding:12px; border-radius:10px; margin-top:8px; }
+    @media (max-width:820px) { .grid { grid-template-columns:1fr; } .messages { height:380px; } }
+  </style>
+</head>
+<body>
+<main class="shell">
+  <section id="authView" class="card auth">
+    <span class="badge">LangChain + LangGraph</span>
+    <h1>企业知识库与智能工单平台</h1>
+    <p>演示管理员：admin / admin123。部署前请在 .env 中修改。</p>
+    <div class="stack">
+      <input id="username" value="admin" placeholder="用户名">
+      <input id="password" value="admin123" type="password" placeholder="密码（至少8位）">
+      <div class="row"><button onclick="login()">登录</button><button class="secondary" onclick="register()">注册员工账号</button></div>
+      <div id="authError" class="error"></div>
+    </div>
+  </section>
+
+  <section id="appView" class="hidden">
+    <header>
+      <div><span class="badge">企业 AI 服务台</span><h1>知识问答与工单协同</h1></div>
+      <div class="row"><span id="identity"></span><button class="secondary" onclick="newConversation()">新建会话</button><button class="secondary" onclick="logout()">退出</button></div>
+    </header>
+    <div class="grid">
+      <section class="card">
+        <h2>智能助手</h2>
+        <div class="trace" style="margin:0 0 12px">5-Agent 协作：Supervisor → Query Planner → Knowledge / Ticket → Ticket Triage → Human Approval</div>
+        <div id="messages" class="messages"></div>
+        <div class="row">
+          <input id="question" placeholder="例如：VPN无法连接如何处理？或：帮我创建工单，VPN仍然无法连接">
+          <button onclick="sendMessage()">发送</button>
+        </div>
+      </section>
+      <aside class="card">
+        <div class="tabs">
+          <button id="ticketTab" onclick="showPanel('tickets')">工单</button>
+          <button id="documentTab" onclick="showPanel('documents')">知识库</button>
+        </div>
+        <div id="ticketsPanel"><div id="tickets" class="list"></div></div>
+        <div id="documentsPanel" class="hidden">
+          <div id="adminDocumentForm" class="stack hidden">
+            <input id="docTitle" placeholder="文档标题">
+            <input id="docSource" placeholder="来源编号">
+            <textarea id="docContent" placeholder="文档正文（至少20字）"></textarea>
+            <button onclick="createDocument()">新增文档</button>
+          </div>
+          <div id="documents" class="list" style="margin-top:12px"></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+</main>
+<script>
+  let token = localStorage.getItem('enterprise_token');
+  let user = JSON.parse(localStorage.getItem('enterprise_user') || 'null');
+  let threadId = localStorage.getItem('enterprise_thread');
+
+  async function api(path, options={}) {
+    const headers = {'Content-Type':'application/json', ...(options.headers || {})};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const response = await fetch(path, {...options, headers});
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      throw new Error(data.detail || `请求失败：${response.status}`);
+    }
+    if (response.status === 204) return null;
+    return response.json();
+  }
+
+  async function login() {
+    try {
+      const data = await api('/api/v1/auth/login', {method:'POST', body:JSON.stringify({username:username.value,password:password.value})});
+      token=data.access_token; user=data.user;
+      localStorage.setItem('enterprise_token',token); localStorage.setItem('enterprise_user',JSON.stringify(user));
+      openApp();
+    } catch(error) { authError.textContent=error.message; }
+  }
+
+  async function register() {
+    try {
+      await api('/api/v1/auth/register', {method:'POST', body:JSON.stringify({username:username.value,password:password.value})});
+      authError.textContent='注册成功，请点击登录';
+    } catch(error) { authError.textContent=error.message; }
+  }
+
+  function logout() {
+    localStorage.clear(); token=null; user=null; threadId=null;
+    appView.classList.add('hidden'); authView.classList.remove('hidden');
+  }
+
+  function newConversation() {
+    localStorage.removeItem('enterprise_thread'); threadId=null;
+    messages.innerHTML='';
+    addMessage('assistant','已开始新会话。您可以查询企业IT资料，或让我创建需要确认的工单。');
+  }
+
+  async function openApp() {
+    authView.classList.add('hidden'); appView.classList.remove('hidden');
+    identity.textContent=`${user.username} · ${user.role}`;
+    if (user.role === 'admin') adminDocumentForm.classList.remove('hidden');
+    addMessage('assistant','您好！您可以查询企业IT资料，或让我创建需要确认的工单。');
+    await Promise.all([loadTickets(),loadDocuments()]);
+  }
+
+  function addMessage(role, content, sources=[], approval=null, agentSteps=[], traceId=null) {
+    const node=document.createElement('div'); node.className=`message ${role}`; node.textContent=content;
+    sources.forEach(source => {
+      const detail=document.createElement('div'); detail.className='source';
+      detail.textContent=`${source.title} · ${source.source} · Chunk #${source.chunk_index} · 相似度 ${Number(source.score).toFixed(4)}\n${source.excerpt}`; node.appendChild(detail);
+    });
+    if (agentSteps.length) {
+      const trace=document.createElement('div'); trace.className='trace';
+      const route=agentSteps.map(item=>`${item.agent} · ${item.action} · ${item.elapsed_ms}ms${item.model_used?' · LLM':''}\n  ${item.detail}`).join('\n');
+      trace.textContent=`Agent 执行轨迹\n${route}${traceId?`\nTrace: ${traceId}`:''}`;
+      node.appendChild(trace);
+    }
+    if (approval) {
+      const box=document.createElement('div'); box.className='approval';
+      box.innerHTML=`<strong>${escapeHtml(approval.title)}</strong><br>优先级：${approval.priority} · 类别：${approval.category} · 影响：${approval.impact}<br>负责团队：${approval.assigned_team}<br><small>${escapeHtml(approval.description)}</small><div class="row" style="margin-top:9px"><button>确认提交</button><button class="danger">取消</button></div>`;
+      box.querySelectorAll('button')[0].onclick=()=>decideTicket(approval.ticket_id,true);
+      box.querySelectorAll('button')[1].onclick=()=>decideTicket(approval.ticket_id,false);
+      node.appendChild(box);
+    }
+    messages.appendChild(node); messages.scrollTop=messages.scrollHeight;
+  }
+
+  async function sendMessage() {
+    const text=question.value.trim(); if (!text) return;
+    question.value=''; addMessage('user',text);
+    try {
+      const response=await api('/api/v1/chat',{method:'POST',body:JSON.stringify({question:text,thread_id:threadId})});
+      threadId=response.thread_id; localStorage.setItem('enterprise_thread',threadId);
+      addMessage('assistant',response.answer,response.sources,response.approval,response.agent_steps,response.trace_id);
+      await loadTickets();
+    } catch(error) { addMessage('assistant',`请求失败：${error.message}`); }
+  }
+
+  async function decideTicket(ticketId, approved) {
+    try {
+      const response=await api(`/api/v1/tickets/${ticketId}/decision`,{method:'POST',body:JSON.stringify({approved})});
+      addMessage('assistant',response.answer,[],null,response.agent_steps,response.trace_id); await loadTickets();
+    } catch(error) { addMessage('assistant',`工单操作失败：${error.message}`); }
+  }
+
+  async function loadTickets() {
+    const records=await api('/api/v1/tickets');
+    const nextStatus={OPEN:'PROCESSING',PROCESSING:'RESOLVED',RESOLVED:'CLOSED'};
+    tickets.innerHTML=records.map(ticket=>{
+      const action=user.role==='admin' && nextStatus[ticket.status]
+        ? `<button style="margin-top:8px" onclick="transitionTicket('${ticket.id}','${nextStatus[ticket.status]}')">推进至 ${nextStatus[ticket.status]}</button>` : '';
+      return `<div class="item"><strong>${escapeHtml(ticket.title)}</strong><small>${ticket.status} · ${ticket.priority} · ${ticket.category}<br>${ticket.impact} → ${ticket.assigned_team}<br>${ticket.id}</small>${action}</div>`;
+    }).join('') || '<p>暂无工单</p>';
+  }
+
+  async function transitionTicket(ticketId, status) {
+    try {
+      await api(`/api/v1/tickets/${ticketId}/status`,{method:'PATCH',body:JSON.stringify({status})});
+      await loadTickets();
+    } catch(error) { alert(error.message); }
+  }
+
+  async function loadDocuments() {
+    const records=await api('/api/v1/documents');
+    documents.innerHTML=records.map(doc=>`<div class="item"><strong>${escapeHtml(doc.title)}</strong><small>${escapeHtml(doc.source)} · ${escapeHtml(doc.created_by)}</small><p>${escapeHtml(doc.content_preview)}</p>${user.role==='admin'?`<button class="danger" onclick="deleteDocument('${doc.id}')">删除</button>`:''}</div>`).join('') || '<p>暂无文档</p>';
+  }
+
+  async function createDocument() {
+    try {
+      await api('/api/v1/documents',{method:'POST',body:JSON.stringify({title:docTitle.value,source:docSource.value||'internal',content:docContent.value})});
+      docTitle.value=''; docSource.value=''; docContent.value=''; await loadDocuments();
+    } catch(error) { alert(error.message); }
+  }
+
+  async function deleteDocument(id) {
+    if (!confirm('确认删除这一份文档？')) return;
+    try { await api(`/api/v1/documents/${id}`,{method:'DELETE'}); await loadDocuments(); }
+    catch(error) { alert(error.message); }
+  }
+
+  function showPanel(name) {
+    ticketsPanel.classList.toggle('hidden',name!=='tickets'); documentsPanel.classList.toggle('hidden',name!=='documents');
+    ticketTab.classList.toggle('active',name==='tickets'); documentTab.classList.toggle('active',name==='documents');
+  }
+  function escapeHtml(value) { const node=document.createElement('span'); node.textContent=value || ''; return node.innerHTML; }
+  question.addEventListener('keydown',event=>{ if(event.key==='Enter') sendMessage(); });
+  showPanel('tickets'); if(token && user) openApp();
+</script>
+</body>
+</html>
