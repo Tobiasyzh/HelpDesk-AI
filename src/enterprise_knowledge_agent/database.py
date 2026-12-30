@@ -247,16 +247,26 @@ class Database:
         title: str,
         description: str,
         priority: str,
+        *,
+        ticket_id: str | None = None,
     ) -> dict[str, Any]:
-        ticket_id = str(uuid4())
+        ticket_id = ticket_id or str(uuid4())
         now = utc_now()
         with self._lock, self.connection() as connection:
-            connection.execute(
+            inserted = connection.execute(
                 """INSERT INTO tickets(
                     id,thread_id,user_id,title,description,priority,status,created_at,updated_at
-                ) VALUES(?,?,?,?,?,?, 'DRAFT',?,?)""",
+                ) VALUES(?,?,?,?,?,?, 'DRAFT',?,?) ON CONFLICT(id) DO NOTHING""",
                 (ticket_id, thread_id, user_id, title, description, priority, now, now),
             )
+            if not inserted.rowcount:
+                row = connection.execute(
+                    "SELECT * FROM tickets WHERE id=? AND user_id=? AND thread_id=?",
+                    (ticket_id, user_id, thread_id),
+                ).fetchone()
+                if not row or row["description"] != description or row["status"] != "DRAFT":
+                    raise ValueError("工单请求冲突")
+                return dict(row)
         self.audit(user_id, "ticket.draft", "ticket", ticket_id, {"priority": priority})
         return self.get_ticket(ticket_id)  # type: ignore[return-value]
 
@@ -315,16 +325,17 @@ class Database:
         status: str,
         actor_id: str,
         reason: str | None = None,
+        *,
+        expected: str,
     ) -> dict[str, Any]:
-        ticket = self.get_ticket(ticket_id)
-        if not ticket:
-            raise LookupError("工单不存在")
         with self._lock, self.connection() as connection:
-            connection.execute(
+            updated = connection.execute(
                 """UPDATE tickets SET status = ?, decision_reason = COALESCE(?,decision_reason),
-                updated_at = ? WHERE id = ?""",
-                (status, reason, utc_now(), ticket_id),
+                updated_at = ? WHERE id = ? AND status = ?""",
+                (status, reason, utc_now(), ticket_id, expected),
             )
+            if not updated.rowcount:
+                raise ValueError("工单状态已变更，请刷新后重试")
         self.audit(actor_id, f"ticket.{status.lower()}", "ticket", ticket_id, {"reason": reason})
         return self.get_ticket(ticket_id)  # type: ignore[return-value]
 

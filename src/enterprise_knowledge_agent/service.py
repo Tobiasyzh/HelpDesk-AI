@@ -71,6 +71,7 @@ class ApplicationService:
             result = await self.graph.ainvoke(
                 {
                     "messages": [HumanMessage(content=question)],
+                    "draft_id": str(run_id),
                     "question": question,
                     "resolved_question": question,
                     "conversation_history": [
@@ -136,7 +137,14 @@ class ApplicationService:
             tags=["enterprise-agent", "multi-agent", "human-in-the-loop"],
         ):
             result = await self.graph.ainvoke(
-                Command(resume={"approved": approved, "reason": reason, "actor_id": user["id"]}),
+                Command(
+                    resume={
+                        "ticket_id": ticket_id,
+                        "approved": approved,
+                        "reason": reason,
+                        "actor_id": user["id"],
+                    }
+                ),
                 config=config,
             )
         answer = result["answer"]
@@ -168,4 +176,6 @@ class ApplicationService:
         }
         if status not in allowed.get(ticket["status"], set()):
             raise ValueError(f"不允许从 {ticket['status']} 变更为 {status}")
-        return self.database.update_ticket_status(ticket_id, status, user["id"], reason)
+        return self.database.update_ticket_status(
+            ticket_id, status, user["id"], reason, expected=ticket["status"]
+        )

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>企业知识库与智能工单平台</title>
+  <title>HelpDesk AI — 企业知识问答与智能工单助手</title>
   <style>
     :root { color-scheme: dark; --bg:#08111f; --panel:#101c2f; --line:#263650; --text:#e7edf7; --muted:#91a3bd; --accent:#65d5c4; --danger:#ff7b86; }
     * { box-sizing:border-box; }
@@ -44,7 +44,7 @@
 <main class="shell">
   <section id="authView" class="card auth">
     <span class="badge">LangChain + LangGraph</span>
-    <h1>企业知识库与智能工单平台</h1>
+    <h1>HelpDesk AI — 企业知识问答与智能工单助手</h1>
     <p>演示管理员：admin / admin123。部署前请在 .env 中修改。</p>
     <div class="stack">
       <input id="username" value="admin" placeholder="用户名">
@@ -144,7 +144,7 @@
     const node=document.createElement('div'); node.className=`message ${role}`; node.textContent=content;
     sources.forEach(source => {
       const detail=document.createElement('div'); detail.className='source';
-      detail.textContent=`${source.title} · ${source.source} · Chunk #${source.chunk_index} · 相似度 ${Number(source.score).toFixed(4)}\n${source.excerpt}`; node.appendChild(detail);
+      detail.textContent=`${source.title} · ${source.source} · Chunk #${source.chunk_index} · 融合得分 ${Number(source.score).toFixed(4)}\n${source.excerpt}`; node.appendChild(detail);
     });
     if (agentSteps.length) {
       const trace=document.createElement('div'); trace.className='trace';

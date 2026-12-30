@@ -20,3 +20,5 @@ data/*.db-*
 *.sqlite-journal
 *.sqlite-wal
 *.sqlite-shm
+
+项目辅助文件/

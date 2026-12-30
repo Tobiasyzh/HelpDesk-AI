@@ -27,6 +27,7 @@ AssignedTeam = Literal["NETWORK_TEAM", "SERVICE_DESK", "ENDPOINT_TEAM", "APP_TEA
 
 
 class AgentState(MessagesState, total=False):
+    draft_id: str
     question: str
     resolved_question: str
     conversation_history: list[dict[str, str]]
@@ -813,6 +814,7 @@ class TicketAgent:
                 )
                 detail = "模型选择并调用受限草稿工具"
         ticket = self.database.create_ticket(
+            ticket_id=state.get("draft_id"),
             thread_id=state["thread_id"],
             user_id=state["user_id"],
             title=draft.title,
@@ -1051,6 +1053,8 @@ class EnterpriseMultiAgent:
         )
         if isinstance(decision, bool):
             decision = {"approved": decision, "reason": None}
+        if decision.get("ticket_id", state["ticket_id"]) != state["ticket_id"]:
+            raise ValueError("工单与当前待确认草稿不匹配")
         approval_step = {
             "agent": "human_approval",
             "action": "approve" if decision.get("approved") else "cancel",
@@ -1069,7 +1073,9 @@ class EnterpriseMultiAgent:
         reason = state["approval"].get("reason")
         actor_id = state["approval"].get("actor_id") or state["user_id"]
         status = "OPEN" if approved else "CANCELLED"
-        ticket = self.database.update_ticket_status(state["ticket_id"], status, actor_id, reason)
+        ticket = self.database.update_ticket_status(
+            state["ticket_id"], status, actor_id, reason, expected="DRAFT"
+        )
         if approved:
             answer = f"工单 {ticket['id']} 已提交，当前状态为 OPEN，优先级为 {ticket['priority']}。"
         else:

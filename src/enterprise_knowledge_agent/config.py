@@ -18,7 +18,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "企业知识库与智能工单平台"
+    app_name: str = "HelpDesk AI — 企业知识问答与智能工单助手"
     environment: Literal["development", "test", "production"] = "development"
     secret_key: str = "development-only-secret-key-change-me"
     access_token_expire_minutes: int = 480
@@ -44,7 +44,7 @@ class Settings(BaseSettings):
     openai_embedding_model: str = "text-embedding-3-small"
     hash_embedding_dimensions: int = Field(default=384, ge=64, le=4096)
 
-    top_k: int = Field(default=4, ge=1, le=10)
+    top_k: int = Field(default=5, ge=1, le=10)
     chunk_size: int = Field(default=700, ge=100, le=4000)
     chunk_overlap: int = Field(default=100, ge=0, le=1000)
     seed_documents: bool = True
